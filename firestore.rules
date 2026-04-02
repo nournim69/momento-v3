@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function isSuperAdmin() {
+      return request.auth.token.email == 'nournim98@gmail.com'
+          || request.auth.token.email == 'ziadak14@gmail.com';
+    }
+    function isEventAdmin(eventId) {
+      let e = get(/databases/$(database)/documents/events/$(eventId)).data;
+      return request.auth.uid == e.adminUid || request.auth.uid in e.coAdminUids;
+    }
+
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if request.auth.uid == uid;
+    }
+
+    match /events/{eventId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isEventAdmin(eventId) || isSuperAdmin();
+      allow delete: if request.auth.uid == resource.data.adminUid || isSuperAdmin();
+
+      match /photos/{photoId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && request.resource.data.uploaderUid == request.auth.uid;
+        allow delete: if isEventAdmin(eventId) || resource.data.uploaderUid == request.auth.uid || isSuperAdmin();
+      }
+
+      match /songRequests/{requestId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && request.resource.data.requesterUid == request.auth.uid;
+        allow delete: if isEventAdmin(eventId) || resource.data.requesterUid == request.auth.uid || isSuperAdmin();
+      }
+
+      match /drinkPreferences/{guestUid} {
+        allow read: if isSignedIn();
+        allow write: if request.auth.uid == guestUid;
+      }
+    }
+
+    match /activityLogs/{logId} {
+      allow read: if isSuperAdmin();
+      allow create: if isSignedIn();
+    }
+  }
+}
